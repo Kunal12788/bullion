@@ -1,0 +1,1475 @@
+import React, { useState, useEffect, useMemo, useRef } from 'react';
+import { Invoice } from '../types';
+import { generateId, formatCurrency, formatGrams } from '../utils';
+import { ArrowLeft, Save, UploadCloud, Trash2, TrendingUp, Calendar, Users, Activity, FileText, Search, Filter, ChevronDown, CalendarDays, ChevronLeft, ChevronRight, Clock, Download } from 'lucide-react';
+import { format, parseISO, addMonths, subMonths, startOfMonth, endOfMonth, subDays, differenceInDays } from 'date-fns';
+import jsPDF from 'jspdf';
+import autoTable from 'jspdf-autotable';
+
+const CustomDatePicker = ({ value, onChange, placeholder, className }: { value: string, onChange: (v: string) => void, placeholder: string, className?: string }) => {
+  const [isOpen, setIsOpen] = useState(false);
+  const selectedDate = value ? parseISO(value) : undefined;
+  const [viewDate, setViewDate] = useState<Date>(selectedDate || new Date());
+  
+  useEffect(() => {
+    if (isOpen) {
+      setViewDate(value ? parseISO(value) : new Date());
+    }
+  }, [isOpen, value]);
+  
+  const renderDays = () => {
+    const year = viewDate.getFullYear();
+    const month = viewDate.getMonth();
+    const firstDay = new Date(year, month, 1).getDay();
+    const daysInMonth = new Date(year, month + 1, 0).getDate();
+    
+    const days = [];
+    
+    for (let i = 0; i < firstDay; i++) {
+      days.push(<div key={`empty-${i}`} className="h-10" />);
+    }
+    
+    const todayStr = format(new Date(), 'yyyy-MM-dd');
+
+    for (let d = 1; d <= daysInMonth; d++) {
+      const date = new Date(year, month, d);
+      const dateStr = format(date, 'yyyy-MM-dd');
+      
+      const isSelected = value === dateStr;
+      const isToday = dateStr === todayStr;
+      
+      days.push(
+        <div key={d} className="h-10 flex items-center justify-center relative w-full">
+          <button
+            onClick={() => {
+              onChange(dateStr);
+              setIsOpen(false);
+            }}
+            className={`w-9 h-9 flex items-center justify-center text-sm transition-all relative z-10 rounded-full
+              ${isSelected ? 'bg-slate-900 text-white font-bold shadow-md scale-105' : 
+                'text-slate-600 hover:bg-slate-100 font-medium'}
+              ${!isSelected && isToday ? 'ring-1 ring-slate-300 bg-slate-50' : ''}
+            `}
+          >
+            {d}
+          </button>
+        </div>
+      );
+    }
+    
+    return days;
+  };
+
+  return (
+    <div className="relative w-full">
+      <div 
+        onClick={() => setIsOpen(!isOpen)}
+        className={`flex items-center cursor-pointer group ${className}`}
+      >
+        <CalendarDays className={`w-4 h-4 mr-2 shrink-0 transition-colors ${isOpen ? 'text-slate-900' : 'text-slate-400 group-hover:text-slate-900'}`} />
+        <span className={`truncate ${value ? "text-slate-900 font-medium" : "text-slate-400"}`}>
+          {value ? format(selectedDate!, 'MMM d, yyyy') : placeholder}
+        </span>
+      </div>
+      {isOpen && (
+        <>
+          <div className="fixed inset-0 z-40" onClick={() => setIsOpen(false)} />
+          <div className="absolute z-50 mt-3 bg-white rounded-3xl shadow-[0_10px_40px_-10px_rgba(0,0,0,0.1)] border border-slate-100 p-6 animate-in fade-in zoom-in-95 duration-200 origin-top-left w-[320px] font-sans">
+            <div className="flex justify-between items-center mb-6">
+              <button onClick={() => setViewDate(subMonths(viewDate, 1))} className="p-2 hover:bg-slate-100 rounded-full text-slate-500 transition-colors">
+                <ChevronLeft className="w-5 h-5" />
+              </button>
+              
+              <div className="flex items-center gap-1">
+                <div className="relative group">
+                  <select 
+                    value={viewDate.getMonth()} 
+                    onChange={(e) => {
+                      const d = new Date(viewDate);
+                      d.setMonth(parseInt(e.target.value));
+                      setViewDate(d);
+                    }}
+                    className="appearance-none bg-transparent text-slate-800 font-bold py-1 px-2 rounded-lg outline-none cursor-pointer hover:bg-slate-100 text-base transition-colors"
+                  >
+                    {['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'].map((m, i) => (
+                      <option key={m} value={i}>{m}</option>
+                    ))}
+                  </select>
+                </div>
+                
+                <div className="relative group">
+                  <select 
+                    value={viewDate.getFullYear()} 
+                    onChange={(e) => {
+                      const d = new Date(viewDate);
+                      d.setFullYear(parseInt(e.target.value));
+                      setViewDate(d);
+                    }}
+                    className="appearance-none bg-transparent text-slate-800 font-bold py-1 px-2 rounded-lg outline-none cursor-pointer hover:bg-slate-100 text-base transition-colors"
+                  >
+                    {Array.from({length: 20}, (_, i) => new Date().getFullYear() - 10 + i).map(y => (
+                      <option key={y} value={y}>{y}</option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <button onClick={() => setViewDate(addMonths(viewDate, 1))} className="p-2 hover:bg-slate-100 rounded-full text-slate-500 transition-colors">
+                <ChevronRight className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-7 gap-y-1 mb-2">
+              {['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'].map(day => (
+                <div key={day} className="text-center text-[11px] font-bold text-slate-400 uppercase tracking-wider py-2">{day}</div>
+              ))}
+              {renderDays()}
+            </div>
+            
+            <div className="mt-4 pt-4 border-t border-slate-100 flex justify-end">
+              <button onClick={() => setIsOpen(false)} className="px-4 py-2 text-sm font-bold text-slate-600 hover:bg-slate-100 rounded-xl transition-colors">Close</button>
+            </div>
+          </div>
+        </>
+      )}
+    </div>
+  );
+};
+
+const CustomMonthPicker = ({ value, onChange, placeholder, className }: { value: string, onChange: (v: string) => void, placeholder: string, className?: string }) => {
+  const [isOpen, setIsOpen] = useState(false);
+  const [viewYear, setViewYear] = useState(() => value ? parseInt(value.split('-')[0]) : new Date().getFullYear());
+  
+  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  
+  useEffect(() => {
+    if (isOpen) {
+      setViewYear(value ? parseInt(value.split('-')[0]) : new Date().getFullYear());
+    }
+  }, [isOpen, value]);
+
+  return (
+    <div className="relative w-full">
+      <div 
+        onClick={() => setIsOpen(!isOpen)}
+        className={`flex items-center cursor-pointer group ${className}`}
+      >
+        <CalendarDays className={`w-4 h-4 mr-2 shrink-0 transition-colors ${isOpen ? 'text-slate-900' : 'text-slate-400 group-hover:text-slate-900'}`} />
+        <span className={`truncate ${value ? "text-slate-900 font-medium" : "text-slate-400"}`}>
+          {value ? format(parseISO(`${value}-01`), 'MMMM yyyy') : placeholder}
+        </span>
+      </div>
+      {isOpen && (
+        <>
+          <div className="fixed inset-0 z-40" onClick={() => setIsOpen(false)} />
+          <div className="absolute z-50 mt-3 bg-white rounded-3xl shadow-[0_10px_40px_-10px_rgba(0,0,0,0.1)] border border-slate-100 p-6 w-[320px] animate-in fade-in zoom-in-95 duration-200 origin-top-left font-sans">
+            
+            <div className="flex flex-col">
+              <div className="flex justify-between items-center mb-6">
+                <button onClick={() => setViewYear(viewYear - 1)} className="p-2 hover:bg-slate-100 rounded-full text-slate-500 transition-colors"><ChevronLeft className="w-5 h-5"/></button>
+                
+                <div className="relative group">
+                  <select 
+                    value={viewYear} 
+                    onChange={(e) => setViewYear(parseInt(e.target.value))}
+                    className="appearance-none bg-transparent text-slate-800 font-bold py-1 px-2 rounded-lg outline-none cursor-pointer hover:bg-slate-100 text-base transition-colors"
+                  >
+                    {Array.from({length: 20}, (_, i) => new Date().getFullYear() - 10 + i).map(y => (
+                      <option key={y} value={y}>{y}</option>
+                    ))}
+                  </select>
+                </div>
+
+                <button onClick={() => setViewYear(viewYear + 1)} className="p-2 hover:bg-slate-100 rounded-full text-slate-500 transition-colors"><ChevronRight className="w-5 h-5"/></button>
+              </div>
+              <div className="grid grid-cols-3 gap-2">
+                {months.map((m, i) => {
+                  const monthStr = `${viewYear}-${String(i + 1).padStart(2, '0')}`;
+                  const isSelected = value === monthStr;
+                  return (
+                    <button
+                      key={m}
+                      onClick={() => {
+                        onChange(monthStr);
+                        setIsOpen(false);
+                      }}
+                      className={`py-3 text-sm font-medium rounded-2xl transition-all ${isSelected ? 'bg-slate-900 text-white shadow-md font-bold scale-105' : 'hover:bg-slate-100 text-slate-600 hover:text-slate-900'}`}
+                    >
+                      {m}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+            
+            <div className="mt-6 pt-4 border-t border-slate-100 flex justify-end">
+              <button onClick={() => setIsOpen(false)} className="px-4 py-2 text-sm font-bold text-slate-600 hover:bg-slate-100 rounded-xl transition-colors">Close</button>
+            </div>
+          </div>
+        </>
+      )}
+    </div>
+  );
+};
+
+const DateRangePickerPopup = ({
+  initialStart,
+  initialEnd,
+  onApply,
+  onClose
+}: {
+  initialStart: string;
+  initialEnd: string;
+  onApply: (start: string, end: string) => void;
+  onClose: () => void;
+}) => {
+  const [start, setStart] = useState(initialStart);
+  const [end, setEnd] = useState(initialEnd);
+  const [activeInput, setActiveInput] = useState<'start' | 'end'>('start');
+  const [viewDate, setViewDate] = useState(initialStart ? parseISO(initialStart) : new Date());
+
+  const handleDayClick = (date: Date) => {
+    const dateStr = format(date, 'yyyy-MM-dd');
+    if (activeInput === 'start') {
+      setStart(dateStr);
+      if (end && dateStr > end) {
+        setEnd('');
+      }
+      setActiveInput('end');
+    } else {
+      if (start && dateStr < start) {
+        setStart(dateStr);
+        setEnd('');
+        setActiveInput('end');
+      } else {
+        setEnd(dateStr);
+      }
+    }
+  };
+
+  const applyPreset = (preset: string) => {
+    const today = new Date();
+    let s = '', e = '';
+    if (preset === 'Today') {
+      s = format(today, 'yyyy-MM-dd');
+      e = format(today, 'yyyy-MM-dd');
+    } else if (preset === 'Last 7 Days') {
+      s = format(subDays(today, 6), 'yyyy-MM-dd');
+      e = format(today, 'yyyy-MM-dd');
+    } else if (preset === 'Last 30 Days') {
+      s = format(subDays(today, 29), 'yyyy-MM-dd');
+      e = format(today, 'yyyy-MM-dd');
+    } else if (preset === 'This Month') {
+      s = format(startOfMonth(today), 'yyyy-MM-dd');
+      e = format(endOfMonth(today), 'yyyy-MM-dd');
+    } else if (preset === 'Last Month') {
+      const lastMonth = subMonths(today, 1);
+      s = format(startOfMonth(lastMonth), 'yyyy-MM-dd');
+      e = format(endOfMonth(lastMonth), 'yyyy-MM-dd');
+    }
+    setStart(s);
+    setEnd(e);
+    setViewDate(parseISO(s));
+  };
+
+  const renderMonth = (monthOffset: number) => {
+    const targetDate = addMonths(viewDate, monthOffset);
+    const year = targetDate.getFullYear();
+    const month = targetDate.getMonth();
+    const firstDay = new Date(year, month, 1).getDay();
+    const daysInMonth = new Date(year, month + 1, 0).getDate();
+    
+    const days = [];
+    
+    for (let i = 0; i < firstDay; i++) {
+      days.push(<div key={`empty-${i}`} className="h-10" />);
+    }
+    
+    const todayStr = format(new Date(), 'yyyy-MM-dd');
+
+    for (let d = 1; d <= daysInMonth; d++) {
+      const date = new Date(year, month, d);
+      const dateStr = format(date, 'yyyy-MM-dd');
+      
+      const isStart = start === dateStr;
+      const isEnd = end === dateStr;
+      const isSelected = isStart || isEnd;
+      const isInRange = start && end && dateStr > start && dateStr < end;
+      const isToday = dateStr === todayStr;
+      
+      let wrapperClass = "h-10 flex items-center justify-center relative w-full";
+      if (start && end) {
+        if (isInRange) {
+          wrapperClass += " bg-slate-100/60";
+        } else if (isStart && start !== end) {
+          wrapperClass += " bg-gradient-to-r from-transparent from-50% to-slate-100/60 to-50%";
+        } else if (isEnd && start !== end) {
+          wrapperClass += " bg-gradient-to-r from-slate-100/60 from-50% to-transparent to-50%";
+        }
+      }
+      
+      days.push(
+        <div key={d} className={wrapperClass}>
+          <button
+            onClick={() => handleDayClick(date)}
+            className={`w-9 h-9 flex items-center justify-center text-sm transition-all relative z-10 rounded-full
+              ${isSelected ? 'bg-slate-900 text-white font-bold shadow-md scale-105' : 
+                isInRange ? 'text-slate-800 hover:bg-white font-medium' : 
+                'text-slate-600 hover:bg-slate-100 font-medium'}
+              ${!isSelected && isToday ? 'ring-1 ring-slate-300 bg-slate-50' : ''}
+            `}
+          >
+            {d}
+          </button>
+        </div>
+      );
+    }
+    
+    return (
+      <div className="flex-1 w-full max-w-[280px]">
+        <div className="text-center font-bold text-slate-800 mb-4 text-sm flex items-center justify-center gap-1">
+          <span>{format(targetDate, 'MMMM')}</span>
+          <span className="text-slate-500 font-medium">{format(targetDate, 'yyyy')}</span>
+        </div>
+        <div className="grid grid-cols-7 gap-y-1">
+          {['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'].map(day => (
+            <div key={day} className="text-center text-[11px] font-bold text-slate-400 uppercase tracking-wider py-2">{day}</div>
+          ))}
+          {days}
+        </div>
+      </div>
+    );
+  };
+
+  return (
+    <div className="absolute top-full right-0 mt-3 z-50 flex flex-col md:flex-row bg-white rounded-3xl shadow-[0_10px_40px_-10px_rgba(0,0,0,0.1)] border border-slate-100 overflow-hidden w-[320px] md:w-[800px] animate-in fade-in zoom-in-95 duration-200 origin-top-right font-sans">
+      {/* Left Panel */}
+      <div className="w-full md:w-[240px] border-b md:border-b-0 md:border-r border-slate-100 p-5 flex flex-col bg-slate-50/80 shrink-0">
+        <div className="space-y-3 mb-6">
+          <div 
+            className={`p-3 rounded-xl border transition-all cursor-pointer ${activeInput === 'start' ? 'bg-white border-slate-900 shadow-sm ring-1 ring-slate-900' : 'bg-white/50 border-slate-200 hover:border-slate-300 hover:bg-white'}`}
+            onClick={() => setActiveInput('start')}
+          >
+            <div className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">Start Date</div>
+            <div className="flex justify-between items-center">
+              <span className={`font-semibold ${start ? 'text-slate-900' : 'text-slate-400'}`}>{start ? format(parseISO(start), 'MMM dd, yyyy') : 'Select date'}</span>
+              <Calendar className={`w-4 h-4 ${activeInput === 'start' ? 'text-slate-900' : 'text-slate-400'}`} />
+            </div>
+          </div>
+          
+          <div 
+            className={`p-3 rounded-xl border transition-all cursor-pointer ${activeInput === 'end' ? 'bg-white border-slate-900 shadow-sm ring-1 ring-slate-900' : 'bg-white/50 border-slate-200 hover:border-slate-300 hover:bg-white'}`}
+            onClick={() => setActiveInput('end')}
+          >
+            <div className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">End Date</div>
+            <div className="flex justify-between items-center">
+              <span className={`font-semibold ${end ? 'text-slate-900' : 'text-slate-400'}`}>{end ? format(parseISO(end), 'MMM dd, yyyy') : 'Select date'}</span>
+              <Calendar className={`w-4 h-4 ${activeInput === 'end' ? 'text-slate-900' : 'text-slate-400'}`} />
+            </div>
+          </div>
+        </div>
+
+        <div className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-2 px-1">Quick Select</div>
+        <div className="flex flex-col space-y-1">
+          {['Today', 'Last 7 Days', 'Last 30 Days', 'This Month', 'Last Month'].map(preset => (
+            <button 
+              key={preset}
+              onClick={() => applyPreset(preset)}
+              className="flex items-center gap-2 px-3 py-2.5 text-sm font-medium text-slate-600 hover:text-slate-900 hover:bg-slate-200/50 rounded-lg transition-colors text-left"
+            >
+              <Clock className="w-3.5 h-3.5 opacity-70" />
+              {preset}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* Right Panel */}
+      <div className="flex-1 p-6 flex flex-col bg-white">
+        <div className="flex justify-between items-center mb-2 absolute left-[240px] right-0 px-6 top-6 pointer-events-none hidden md:flex">
+          <button onClick={() => setViewDate(subMonths(viewDate, 1))} className="p-2 hover:bg-slate-100 rounded-full text-slate-500 transition-colors pointer-events-auto bg-white shadow-sm border border-slate-100">
+            <ChevronLeft className="w-5 h-5" />
+          </button>
+          <button onClick={() => setViewDate(addMonths(viewDate, 1))} className="p-2 hover:bg-slate-100 rounded-full text-slate-500 transition-colors pointer-events-auto bg-white shadow-sm border border-slate-100">
+            <ChevronRight className="w-5 h-5" />
+          </button>
+        </div>
+        
+        {/* Mobile controls */}
+        <div className="flex justify-between items-center mb-4 md:hidden">
+          <button onClick={() => setViewDate(subMonths(viewDate, 1))} className="p-2 hover:bg-slate-100 rounded-full text-slate-500 transition-colors bg-white shadow-sm border border-slate-100">
+            <ChevronLeft className="w-5 h-5" />
+          </button>
+          <button onClick={() => setViewDate(addMonths(viewDate, 1))} className="p-2 hover:bg-slate-100 rounded-full text-slate-500 transition-colors bg-white shadow-sm border border-slate-100">
+            <ChevronRight className="w-5 h-5" />
+          </button>
+        </div>
+
+        <div className="flex flex-col md:flex-row gap-8 mb-4 justify-center items-start pt-2">
+          {renderMonth(0)}
+          <div className="hidden md:block w-px bg-slate-100 self-stretch mt-8 mb-4"></div>
+          <div className="hidden md:block">
+            {renderMonth(1)}
+          </div>
+        </div>
+
+        <div className="mt-auto pt-4 border-t border-slate-100 flex justify-between items-center">
+          <div className="text-sm font-medium text-slate-500">
+            {start && end ? (
+              <span className="bg-slate-100 text-slate-700 px-2.5 py-1 rounded-md">{differenceInDays(parseISO(end), parseISO(start)) + 1} days selected</span>
+            ) : 'Select a range'}
+          </div>
+          <div className="flex gap-2">
+            <button onClick={onClose} className="px-4 py-2 text-sm font-bold text-slate-600 hover:bg-slate-100 rounded-xl transition-colors">Cancel</button>
+            <button 
+              onClick={() => onApply(start, end)}
+              disabled={!start || !end}
+              className="px-6 py-2 text-sm font-bold bg-slate-900 text-white rounded-xl hover:bg-slate-800 transition-colors disabled:opacity-50 shadow-md shadow-slate-900/10"
+            >
+              Apply Range
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+interface CustomerFeatureProps {
+  invoices: Invoice[];
+  onBack: () => void;
+  onApply: (invoices: Invoice[]) => Promise<Invoice[] | null>;
+  onDelete?: (id: string) => Promise<boolean>;
+}
+
+export const CustomerFeature: React.FC<CustomerFeatureProps> = ({ invoices, onBack, onApply, onDelete }) => {
+  const [pendingOrders, setPendingOrders] = useState<Invoice[]>([]);
+  const [date, setDate] = useState(new Date().toISOString().split('T')[0]);
+  const [partyName, setPartyName] = useState('');
+  const [quantity, setQuantity] = useState('');
+  const [rate, setRate] = useState('');
+  const [isApplying, setIsApplying] = useState(false);
+  const [selectedCustomer, setSelectedCustomer] = useState<string | null>(null);
+  
+  // Delete Modal State
+  const [deleteId, setDeleteId] = useState<string | null>(null);
+  const [deletePassword, setDeletePassword] = useState('');
+  const [showDeleteModal, setShowDeleteModal] = useState(false);
+  const [deleteError, setDeleteError] = useState('');
+  
+  // Turnover Range State
+  const [turnoverStart, setTurnoverStart] = useState(() => format(startOfMonth(new Date()), 'yyyy-MM-dd'));
+  const [turnoverEnd, setTurnoverEnd] = useState(() => format(endOfMonth(new Date()), 'yyyy-MM-dd'));
+  const [showTurnoverDropdown, setShowTurnoverDropdown] = useState(false);
+  
+  // Filters for All Transactions
+  const [searchQuery, setSearchQuery] = useState('');
+  const [filterDate, setFilterDate] = useState('');
+  const [filterMonth, setFilterMonth] = useState('');
+  const [filterYear, setFilterYear] = useState('');
+
+  useEffect(() => {
+    const saved = localStorage.getItem('bullion_pending_customer_orders');
+    if (saved) {
+      try {
+        setPendingOrders(JSON.parse(saved));
+      } catch (e) {}
+    }
+  }, []);
+
+  const saveToLocal = (orders: Invoice[]) => {
+    setPendingOrders(orders);
+    localStorage.setItem('bullion_pending_customer_orders', JSON.stringify(orders));
+  };
+
+  const handleAdd = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!partyName || !quantity || !rate || !date) return;
+
+    const q = parseFloat(quantity);
+    const r = parseFloat(rate);
+    const taxable = q * r;
+    const gst = taxable * 0.03;
+
+    const newOrder: Invoice = {
+      id: generateId(),
+      date,
+      type: 'SALE',
+      partyName: partyName.trim(),
+      quantityGrams: q,
+      ratePerGram: r,
+      gstRate: 3,
+      gstAmount: gst,
+      taxableAmount: taxable,
+      totalAmount: taxable + gst,
+      createdAt: new Date().toISOString()
+    };
+
+    saveToLocal([newOrder, ...pendingOrders]);
+    setPartyName('');
+    setQuantity('');
+    setRate('');
+  };
+
+  const handleDelete = (id: string) => {
+    saveToLocal(pendingOrders.filter(o => o.id !== id));
+  };
+
+  const initiateDelete = (id: string) => {
+    setDeleteId(id);
+    setDeletePassword('');
+    setDeleteError('');
+    setShowDeleteModal(true);
+  };
+
+  const confirmDelete = async () => {
+    if (deletePassword === 'QAZ@789' && deleteId) {
+      const isPending = pendingOrders.some(p => p.id === deleteId);
+      if (isPending) {
+        saveToLocal(pendingOrders.filter(o => o.id !== deleteId));
+      } else if (onDelete) {
+        await onDelete(deleteId);
+      }
+      setShowDeleteModal(false);
+      setDeletePassword('');
+      setDeleteId(null);
+      setDeleteError('');
+    } else {
+      setDeleteError('Incorrect Password');
+    }
+  };
+
+  const handleApply = async () => {
+    if (pendingOrders.length === 0) return;
+    setIsApplying(true);
+    const unsyncedOrders = await onApply(pendingOrders);
+    setIsApplying(false);
+    if (unsyncedOrders !== null) {
+      saveToLocal(unsyncedOrders);
+    }
+  };
+
+  // --- Calculations ---
+  const allSales = useMemo(() => {
+    return [...invoices.filter(i => i.type === 'SALE'), ...pendingOrders];
+  }, [invoices, pendingOrders]);
+
+  const { totalTurnover, periodTurnover, customersMap } = useMemo(() => {
+    let total = 0;
+    let period = 0;
+    const map = new Map<string, { totalGrams: number, totalSpend: number, txs: Invoice[] }>();
+
+    allSales.forEach(inv => {
+      total += inv.taxableAmount;
+      
+      const invDate = inv.date;
+      if (invDate >= turnoverStart && invDate <= turnoverEnd) {
+        period += inv.taxableAmount;
+      }
+
+      if (!map.has(inv.partyName)) {
+        map.set(inv.partyName, { totalGrams: 0, totalSpend: 0, txs: [] });
+      }
+      const c = map.get(inv.partyName)!;
+      c.totalGrams += inv.quantityGrams;
+      c.totalSpend += inv.taxableAmount;
+      c.txs.push(inv);
+    });
+
+    // Sort transactions by date descending for each customer
+    map.forEach(c => c.txs.sort((a, b) => b.date.localeCompare(a.date)));
+
+    return { totalTurnover: total, periodTurnover: period, customersMap: map };
+  }, [allSales, turnoverStart, turnoverEnd]);
+
+  const uniqueCustomers = Array.from(customersMap.keys()).sort();
+  const selectedCustomerData = selectedCustomer ? customersMap.get(selectedCustomer) : null;
+
+  const filteredTransactions = useMemo(() => {
+    return allSales.filter(tx => {
+      // Search query match (name, quantity, rate)
+      const matchesSearch = searchQuery === '' || 
+        tx.partyName.toLowerCase().includes(searchQuery.toLowerCase()) ||
+        tx.quantityGrams.toString().includes(searchQuery) ||
+        tx.ratePerGram.toString().includes(searchQuery);
+
+      // Date match
+      let matchesDate = true;
+      if (filterDate) {
+        matchesDate = tx.date === filterDate;
+      } else if (filterMonth) {
+        matchesDate = tx.date.startsWith(filterMonth);
+      } else if (filterYear) {
+        matchesDate = tx.date.startsWith(filterYear);
+      }
+
+      return matchesSearch && matchesDate;
+    }).sort((a, b) => {
+      const dateDiff = b.date.localeCompare(a.date);
+      if (dateDiff !== 0) return dateDiff;
+      return (b.createdAt || '').localeCompare(a.createdAt || '');
+    });
+  }, [allSales, searchQuery, filterDate, filterMonth, filterYear]);
+
+  // --- PDF Export Helpers ---
+  const addPdfHeader = (doc: any, title: string, subtitleLabel?: string, subtitleValue?: string) => {
+    const pageWidth = doc.internal.pageSize.width;
+    
+    // Top accent bar - amber/gold
+    doc.setFillColor(245, 158, 11); // amber-500
+    doc.rect(0, 0, pageWidth, 6, 'F');
+    
+    // Company Name (Left)
+    doc.setFontSize(22);
+    doc.setTextColor(15, 23, 42); // slate-900
+    doc.setFont('helvetica', 'bold');
+    doc.text('BullionKeep', 14, 22);
+    
+    // Company Subtitle (Left)
+    doc.setFontSize(9);
+    doc.setTextColor(245, 158, 11); // amber-500
+    doc.setFont('helvetica', 'normal');
+    doc.text('I NTELLIGENCE LEDGER', 14, 28);
+    
+    // Date (Right)
+    doc.setFontSize(9);
+    doc.setTextColor(100, 116, 139); // slate-500
+    doc.setFont('helvetica', 'normal');
+    doc.text(`Generated: ${format(new Date(), 'dd MMM yyyy, hh:mm a')}`, pageWidth - 14, 22, { align: 'right' });
+    
+    // Divider line
+    doc.setDrawColor(226, 232, 240); // slate-200
+    doc.setLineWidth(0.5);
+    doc.line(14, 34, pageWidth - 14, 34);
+    
+    // Report Title
+    doc.setFontSize(18);
+    doc.setTextColor(15, 23, 42); // slate-900
+    doc.setFont('helvetica', 'bold');
+    doc.text(title, 14, 45);
+    
+    let currentY = 55;
+    if (subtitleLabel && subtitleValue) {
+      doc.setFontSize(10);
+      doc.setTextColor(245, 158, 11); // amber-500
+      doc.setFont('helvetica', 'bold');
+      doc.text(subtitleLabel, 14, currentY);
+      
+      const labelWidth = doc.getTextWidth(subtitleLabel);
+      doc.setTextColor(15, 23, 42); // slate-900
+      doc.setFont('helvetica', 'normal');
+      doc.text(subtitleValue, 14 + labelWidth + 2, currentY);
+      currentY += 10;
+    }
+    
+    return currentY;
+  };
+
+  const addPdfFooter = (doc: any) => {
+    const pageCount = doc.internal.getNumberOfPages();
+    const pageWidth = doc.internal.pageSize.width;
+    const pageHeight = doc.internal.pageSize.height;
+    
+    for (let i = 1; i <= pageCount; i++) {
+      doc.setPage(i);
+      
+      // Page number in header (like screenshot)
+      doc.setFontSize(9);
+      doc.setTextColor(100, 116, 139); // slate-500
+      doc.setFont('helvetica', 'normal');
+      doc.text(`Page ${i}`, pageWidth - 14, 28, { align: 'right' });
+      
+      // Footer text
+      doc.setFontSize(9);
+      doc.setTextColor(148, 163, 184); // slate-400
+      doc.setFont('helvetica', 'italic');
+      doc.text('Confidential Business Report - Strategically Directed & Managed by Kunal', pageWidth / 2, pageHeight - 10, { align: 'center' });
+    }
+  };
+
+  const addSummaryBox = (doc: any, startY: number, lines: string[]) => {
+    const pageWidth = doc.internal.pageSize.width;
+    const boxX = 14;
+    const boxY = startY;
+    const boxWidth = pageWidth - 28;
+    const lineHeight = 7;
+    const padding = 10;
+    const boxHeight = (lines.length * lineHeight) + (padding * 2) - 3;
+    
+    // Light gray background
+    doc.setFillColor(248, 250, 252); // slate-50
+    doc.setDrawColor(226, 232, 240); // slate-200
+    doc.setLineWidth(0.5);
+    doc.roundedRect(boxX, boxY, boxWidth, boxHeight, 3, 3, 'FD');
+    
+    // Thick amber left border
+    doc.setFillColor(245, 158, 11); // amber-500
+    doc.rect(boxX, boxY, 4, boxHeight, 'F');
+    
+    // Text
+    doc.setFontSize(8);
+    doc.setTextColor(71, 85, 105); // slate-600
+    doc.setFont('courier', 'normal');
+    
+    lines.forEach((line, index) => {
+      doc.text(line, boxX + padding + 4, boxY + padding + 4 + (index * lineHeight));
+    });
+    
+    return boxY + boxHeight + 15;
+  };
+
+  const exportTotalTurnoverPDF = () => {
+    const doc = new jsPDF();
+    let startY = addPdfHeader(doc, 'Total Turnover Report');
+    
+    const summaryLines = [
+      `Report Type: Total Turnover`,
+      `Total Revenue: ${formatCurrency(totalTurnover)}`
+    ];
+    
+    startY = addSummaryBox(doc, startY, summaryLines);
+    
+    addPdfFooter(doc);
+    doc.save('total_turnover.pdf');
+  };
+
+  const exportTotalTurnoverCSV = () => {
+    let csv = "Report Type,Total Turnover Report\n";
+    csv += `Generated On,${format(new Date(), 'yyyy-MM-dd HH:mm')}\n`;
+    csv += `Total Turnover,${totalTurnover}\n`;
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.setAttribute("href", url);
+    link.setAttribute("download", "total_turnover.csv");
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  };
+
+  const exportPeriodicTurnoverPDF = () => {
+    const doc = new jsPDF();
+    const subtitleValue = `${format(parseISO(turnoverStart), 'dd MMM yyyy')} - ${format(parseISO(turnoverEnd), 'dd MMM yyyy')}`;
+    let startY = addPdfHeader(doc, 'Periodic Turnover Report', 'REPORTING PERIOD:', subtitleValue);
+    
+    const summaryLines = [
+      `Report Type: Periodic Turnover`,
+      `Total Revenue: ${formatCurrency(periodTurnover)}`
+    ];
+    
+    startY = addSummaryBox(doc, startY, summaryLines);
+    
+    addPdfFooter(doc);
+    doc.save('periodic_turnover.pdf');
+  };
+
+  const exportPeriodicTurnoverCSV = () => {
+    let csv = "Report Type,Periodic Turnover Report\n";
+    csv += `Generated On,${format(new Date(), 'yyyy-MM-dd HH:mm')}\n`;
+    csv += `Period,${turnoverStart} to ${turnoverEnd}\n`;
+    csv += `Period Turnover,${periodTurnover}\n`;
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.setAttribute("href", url);
+    link.setAttribute("download", "periodic_turnover.csv");
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  };
+
+  const exportCustomerDirectoryPDF = () => {
+    const doc = new jsPDF();
+    let startY = addPdfHeader(doc, 'Customer Directory');
+    
+    let totalAllGrams = 0;
+    let totalAllSpend = 0;
+    
+    const customerData = uniqueCustomers.map(name => {
+      const data = customersMap.get(name)!;
+      totalAllGrams += data.totalGrams;
+      totalAllSpend += data.totalSpend;
+      const lastTxDate = data.txs.length > 0 ? data.txs[0].date : 'N/A';
+      return [name, formatGrams(data.totalGrams), formatCurrency(data.totalSpend), lastTxDate];
+    });
+    
+    const summaryLines = [
+      `Total Customers: ${uniqueCustomers.length}`,
+      `Total Volume: ${formatGrams(totalAllGrams)}`,
+      `Total Revenue: ${formatCurrency(totalAllSpend)}`
+    ];
+    
+    startY = addSummaryBox(doc, startY, summaryLines);
+    
+    autoTable(doc, {
+      startY,
+      head: [['Customer Name', 'Total Grams', 'Total Spend', 'Last Transaction']],
+      body: customerData,
+      theme: 'striped',
+      headStyles: { fillColor: [30, 30, 47], textColor: 255, fontStyle: 'bold' },
+      alternateRowStyles: { fillColor: [248, 250, 252] },
+      styles: { fontSize: 7, cellPadding: 4, overflow: 'linebreak' },
+      columnStyles: {
+        1: { halign: 'right' },
+        2: { halign: 'right' },
+        3: { halign: 'center' }
+      }
+    });
+    
+    addPdfFooter(doc);
+    doc.save('customer_directory.pdf');
+  };
+
+  const exportCustomerDirectoryCSV = () => {
+    let csv = "Customer Name,Total Grams,Total Spend,Last Transaction Date\n";
+    uniqueCustomers.forEach(name => {
+      const data = customersMap.get(name)!;
+      const lastTxDate = data.txs.length > 0 ? data.txs[0].date : 'N/A';
+      const safeName = name.includes(',') ? `"${name}"` : name;
+      csv += `${safeName},${data.totalGrams},${data.totalSpend},${lastTxDate}\n`;
+    });
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.setAttribute("href", url);
+    link.setAttribute("download", "customer_directory.csv");
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  };
+
+  const exportAllTransactionsPDF = () => {
+    const doc = new jsPDF();
+    let startY = addPdfHeader(doc, 'All Customer Transactions');
+    
+    let totalTxGrams = 0;
+    let totalTxAmount = 0;
+    
+    const txData = filteredTransactions.map(tx => {
+      totalTxGrams += tx.quantityGrams;
+      totalTxAmount += tx.taxableAmount;
+      return [
+        tx.date,
+        tx.partyName,
+        tx.invoiceNumber || 'N/A',
+        formatGrams(tx.quantityGrams),
+        formatCurrency(tx.ratePerGram),
+        formatCurrency(tx.taxableAmount)
+      ];
+    });
+    
+    const summaryLines = [
+      `Total Transactions: ${filteredTransactions.length}`,
+      `Total Volume: ${formatGrams(totalTxGrams)}`,
+      `Total Revenue: ${formatCurrency(totalTxAmount)}`
+    ];
+    
+    startY = addSummaryBox(doc, startY, summaryLines);
+    
+    autoTable(doc, {
+      startY,
+      head: [['Date', 'Customer', 'Invoice No', 'Quantity (g)', 'Rate/g', 'Amount']],
+      body: txData,
+      theme: 'striped',
+      headStyles: { fillColor: [30, 30, 47], textColor: 255, fontStyle: 'bold' },
+      alternateRowStyles: { fillColor: [248, 250, 252] },
+      styles: { fontSize: 7, cellPadding: 4, overflow: 'linebreak' },
+      columnStyles: {
+        3: { halign: 'right' },
+        4: { halign: 'right' },
+        5: { halign: 'right' }
+      }
+    });
+    
+    addPdfFooter(doc);
+    doc.save('all_customer_transactions.pdf');
+  };
+
+  const exportAllTransactionsCSV = () => {
+    let csv = "Date,Customer Name,Invoice No,Quantity (g),Rate/g,Amount,Profit,Margin %\n";
+    filteredTransactions.forEach(tx => {
+      const safeName = tx.partyName.includes(',') ? `"${tx.partyName}"` : tx.partyName;
+      const safeInvoice = tx.invoiceNumber ? (tx.invoiceNumber.includes(',') ? `"${tx.invoiceNumber}"` : tx.invoiceNumber) : 'N/A';
+      const profit = tx.profit || 0;
+      const margin = tx.taxableAmount > 0 ? (profit / tx.taxableAmount) * 100 : 0;
+      csv += `${tx.date},${safeName},${safeInvoice},${tx.quantityGrams},${tx.ratePerGram},${tx.taxableAmount},${profit},${margin.toFixed(2)}%\n`;
+    });
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.setAttribute("href", url);
+    link.setAttribute("download", "all_customer_transactions.csv");
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  };
+
+  const exportToPDF = () => {
+    const doc = new jsPDF();
+    const customerName = searchQuery ? searchQuery : "ALL CUSTOMERS";
+    const subtitleValue = `${format(parseISO(turnoverStart), 'dd MMM yyyy')} - ${format(parseISO(turnoverEnd), 'dd MMM yyyy')}`;
+    let startY = addPdfHeader(doc, `Sales History: ${customerName}`, 'REPORTING PERIOD:', subtitleValue);
+    
+    // Calculate totals for the period
+    let totalGrams = 0;
+    let totalRevenue = 0;
+    let totalProfit = 0;
+    
+    filteredTransactions.forEach(tx => {
+      totalGrams += tx.quantityGrams;
+      totalRevenue += tx.taxableAmount;
+      totalProfit += (tx.profit || 0);
+    });
+    
+    const avgMargin = totalRevenue > 0 ? (totalProfit / totalRevenue) * 100 : 0;
+    
+    const summaryLines = [
+      `Customer: ${customerName}`,
+      `Total Volume: ${formatGrams(totalGrams)}`,
+      `Total Revenue: ${formatCurrency(totalRevenue)}`,
+      `Total Profit: ${formatCurrency(totalProfit)}`,
+      `Avg Margin: ${avgMargin.toFixed(2)}%`
+    ];
+    
+    startY = addSummaryBox(doc, startY, summaryLines);
+    
+    const txData = filteredTransactions.map(tx => {
+      const profit = tx.profit || 0;
+      const margin = tx.taxableAmount > 0 ? (profit / tx.taxableAmount) * 100 : 0;
+      return [
+        tx.date,
+        formatGrams(tx.quantityGrams),
+        formatCurrency(tx.ratePerGram),
+        formatCurrency(tx.taxableAmount),
+        formatCurrency(profit),
+        `${margin.toFixed(2)}%`
+      ];
+    });
+    
+    autoTable(doc, {
+      startY: startY,
+      head: [['Date', 'Volume (g)', 'Rate', 'Sale Value', 'Profit', 'Margin %']],
+      body: txData,
+      theme: 'striped',
+      headStyles: { fillColor: [30, 30, 47], textColor: 255, fontStyle: 'bold' },
+      alternateRowStyles: { fillColor: [248, 250, 252] },
+      styles: { fontSize: 7, cellPadding: 4, overflow: 'linebreak' },
+      columnStyles: {
+        1: { halign: 'right' },
+        2: { halign: 'right' },
+        3: { halign: 'right' },
+        4: { halign: 'right' },
+        5: { halign: 'right' }
+      }
+    });
+    
+    addPdfFooter(doc);
+    doc.save('sales_history_report.pdf');
+  };
+
+  const exportToCSV = () => {
+    let csvContent = "";
+    
+    // Summary
+    csvContent += "Report Type,Customer Portal Report\n";
+    csvContent += `Generated On,${format(new Date(), 'yyyy-MM-dd HH:mm')}\n`;
+    csvContent += `Total Turnover,${totalTurnover}\n`;
+    csvContent += `Period Turnover (${turnoverStart} to ${turnoverEnd}),${periodTurnover}\n\n`;
+    
+    // Customer Directory
+    csvContent += "--- Customer Directory ---\n";
+    csvContent += "Customer Name,Total Grams,Total Spend,Last Transaction Date\n";
+    uniqueCustomers.forEach(name => {
+      const data = customersMap.get(name)!;
+      const lastTxDate = data.txs.length > 0 ? data.txs[0].date : 'N/A';
+      const safeName = name.includes(',') ? `"${name}"` : name;
+      csvContent += `${safeName},${data.totalGrams},${data.totalSpend},${lastTxDate}\n`;
+    });
+    csvContent += "\n";
+    
+    // All Transactions
+    csvContent += "--- All Customer Transactions ---\n";
+    csvContent += "Date,Customer Name,Invoice No,Quantity (g),Rate/g,Amount,Profit,Margin %\n";
+    filteredTransactions.forEach(tx => {
+      const safeName = tx.partyName.includes(',') ? `"${tx.partyName}"` : tx.partyName;
+      const safeInvoice = tx.invoiceNumber ? (tx.invoiceNumber.includes(',') ? `"${tx.invoiceNumber}"` : tx.invoiceNumber) : 'N/A';
+      const profit = tx.profit || 0;
+      const margin = tx.taxableAmount > 0 ? (profit / tx.taxableAmount) * 100 : 0;
+      
+      csvContent += `${tx.date},${safeName},${safeInvoice},${tx.quantityGrams},${tx.ratePerGram},${tx.taxableAmount},${profit},${margin.toFixed(2)}%\n`;
+    });
+    
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.setAttribute("href", url);
+    link.setAttribute("download", "customer_portal_report.csv");
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  };
+
+  return (
+    <div className="h-screen bg-slate-50 p-4 md:p-8 overflow-y-auto custom-scrollbar">
+      <div className="max-w-7xl mx-auto space-y-6 pb-12">
+        {/* Header */}
+        <div className="flex flex-col md:flex-row md:items-center justify-between bg-white p-5 rounded-2xl shadow-sm border border-slate-200 gap-4">
+          <div className="flex items-center gap-4">
+            <button onClick={onBack} className="flex items-center gap-2 text-slate-500 hover:text-slate-800 transition-colors font-medium px-3 py-2 rounded-xl hover:bg-slate-50 shrink-0">
+              <ArrowLeft className="w-5 h-5" /> <span className="hidden sm:inline">Back</span>
+            </button>
+            <div className="h-8 w-px bg-slate-200 hidden sm:block"></div>
+            <h1 className="text-2xl font-bold text-slate-900 flex items-center gap-3">
+              <div className="w-10 h-10 bg-blue-50 text-blue-600 rounded-xl flex items-center justify-center shrink-0">
+                <Users className="w-5 h-5" />
+              </div>
+              Customer Portal
+            </h1>
+          </div>
+          
+          <div className="flex items-center gap-2 self-end md:self-auto">
+            <button 
+              onClick={exportToCSV}
+              className="flex items-center gap-2 px-4 py-2 bg-white border border-slate-200 text-slate-700 rounded-xl hover:bg-slate-50 hover:text-slate-900 transition-all font-medium text-sm shadow-sm"
+            >
+              <Download className="w-4 h-4" />
+              CSV
+            </button>
+            <button 
+              onClick={exportToPDF}
+              className="flex items-center gap-2 px-4 py-2 bg-slate-900 text-white rounded-xl hover:bg-slate-800 transition-all font-medium text-sm shadow-sm"
+            >
+              <FileText className="w-4 h-4" />
+              Export PDF
+            </button>
+          </div>
+        </div>
+
+        {/* Turnover Stats Panels */}
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+          <div className="bg-white rounded-3xl p-6 shadow-sm border border-slate-200 flex items-center gap-5 relative overflow-hidden group">
+            <div className="absolute top-0 right-0 w-32 h-32 bg-blue-50 rounded-full -mr-16 -mt-16 transition-transform group-hover:scale-110"></div>
+            <div className="w-14 h-14 bg-blue-100 text-blue-600 rounded-2xl flex items-center justify-center relative z-10 shadow-inner">
+              <Activity className="w-7 h-7" />
+            </div>
+            <div className="relative z-10 flex-1">
+              <div className="flex items-center justify-between mb-1">
+                <p className="text-xs font-bold text-slate-500 uppercase tracking-wider">Total Turnover</p>
+                <div className="flex items-center gap-1">
+                  <button onClick={exportTotalTurnoverCSV} className="p-1.5 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors" title="Export CSV">
+                    <Download className="w-3.5 h-3.5" />
+                  </button>
+                  <button onClick={exportTotalTurnoverPDF} className="p-1.5 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors" title="Export PDF">
+                    <FileText className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+              <p className="text-3xl font-bold text-slate-900 tracking-tight">{formatCurrency(totalTurnover)}</p>
+            </div>
+          </div>
+          <div className="bg-white rounded-3xl p-6 shadow-sm border border-slate-200 flex items-center gap-5 relative group">
+            <div className="absolute inset-0 overflow-hidden rounded-3xl pointer-events-none">
+              <div className="absolute top-0 right-0 w-32 h-32 bg-emerald-50 rounded-full -mr-16 -mt-16 transition-transform group-hover:scale-110"></div>
+            </div>
+            <div className="w-14 h-14 bg-emerald-100 text-emerald-600 rounded-2xl flex items-center justify-center relative z-10 shadow-inner shrink-0">
+              <Calendar className="w-7 h-7" />
+            </div>
+            <div className="relative z-20 flex-1 min-w-0">
+              <div className="flex items-center justify-between mb-1">
+                <div className="flex items-center gap-2">
+                  <p className="text-xs font-bold text-slate-500 uppercase tracking-wider">Period Turnover</p>
+                  <div className="flex items-center gap-1">
+                    <button onClick={exportPeriodicTurnoverCSV} className="p-1.5 text-slate-400 hover:text-emerald-600 hover:bg-emerald-50 rounded-lg transition-colors" title="Export CSV">
+                      <Download className="w-3.5 h-3.5" />
+                    </button>
+                    <button onClick={exportPeriodicTurnoverPDF} className="p-1.5 text-slate-400 hover:text-emerald-600 hover:bg-emerald-50 rounded-lg transition-colors" title="Export PDF">
+                      <FileText className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </div>
+                
+                <div className="relative">
+                  <button 
+                    onClick={() => setShowTurnoverDropdown(!showTurnoverDropdown)}
+                    className="flex items-center gap-1.5 text-[11px] font-bold bg-white border border-emerald-200 text-emerald-700 px-2.5 py-1.5 rounded-lg shadow-sm hover:bg-emerald-50 transition-all"
+                  >
+                    <CalendarDays className="w-3.5 h-3.5" />
+                    {format(parseISO(turnoverStart), 'MMM d')} - {format(parseISO(turnoverEnd), 'MMM d, yyyy')}
+                    <ChevronDown className="w-3.5 h-3.5 opacity-70" />
+                  </button>
+                  
+                  {showTurnoverDropdown && (
+                    <>
+                      <div className="fixed inset-0 z-40" onClick={() => setShowTurnoverDropdown(false)}></div>
+                      <DateRangePickerPopup 
+                        initialStart={turnoverStart}
+                        initialEnd={turnoverEnd}
+                        onApply={(s, e) => {
+                          if (s && e) {
+                            setTurnoverStart(s);
+                            setTurnoverEnd(e);
+                            setShowTurnoverDropdown(false);
+                          }
+                        }}
+                        onClose={() => setShowTurnoverDropdown(false)}
+                      />
+                    </>
+                  )}
+                </div>
+              </div>
+              <p className="text-3xl font-bold text-slate-900 tracking-tight truncate">{formatCurrency(periodTurnover)}</p>
+            </div>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+          {/* Left Column: Data Entry & Pending Queue */}
+          <div className="lg:col-span-7 space-y-6">
+            <div className="bg-white rounded-2xl p-6 shadow-sm border border-slate-200">
+              <h2 className="text-lg font-bold text-slate-800 mb-4">Record New Purchase</h2>
+              <form onSubmit={handleAdd} className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-bold text-slate-500 uppercase mb-1">Date</label>
+                  <div className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 focus-within:border-blue-500 focus-within:ring-2 focus-within:ring-blue-500/20 transition-all">
+                    <CustomDatePicker value={date} onChange={setDate} placeholder="Select date" />
+                  </div>
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-500 uppercase mb-1">Customer Name</label>
+                  <input type="text" required value={partyName} onChange={e => setPartyName(e.target.value)} placeholder="e.g. John Doe" list="customer-list" className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none transition-all" />
+                  <datalist id="customer-list">
+                    {uniqueCustomers.map(c => <option key={c} value={c} />)}
+                  </datalist>
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-500 uppercase mb-1">Quantity (g)</label>
+                  <input type="number" required step="0.001" min="0.001" value={quantity} onChange={e => setQuantity(e.target.value)} placeholder="0.000" className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none transition-all" />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-500 uppercase mb-1">Rate / g</label>
+                  <input type="number" required step="0.01" min="0.01" value={rate} onChange={e => setRate(e.target.value)} placeholder="0.00" className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none transition-all" />
+                </div>
+                <div className="sm:col-span-2 mt-2">
+                  <button type="submit" className="w-full flex items-center justify-center gap-2 bg-slate-900 text-white py-3 rounded-xl font-bold hover:bg-slate-800 transition-colors shadow-lg shadow-slate-900/10 active:scale-[0.99]">
+                    <Save className="w-5 h-5" /> Save Purchase
+                  </button>
+                </div>
+              </form>
+            </div>
+
+            <div className="bg-white rounded-2xl p-6 shadow-sm border border-slate-200">
+              <div className="flex items-center justify-between mb-4">
+                <h2 className="text-lg font-bold text-slate-800">Pending Sync Queue</h2>
+                <button 
+                  onClick={handleApply} 
+                  disabled={pendingOrders.length === 0 || isApplying}
+                  className="flex items-center gap-2 bg-blue-600 text-white px-4 py-2 rounded-xl font-bold hover:bg-blue-700 transition-colors disabled:opacity-50 shadow-lg shadow-blue-600/20 active:scale-95"
+                >
+                  <UploadCloud className="w-4 h-4" /> {isApplying ? 'Syncing...' : 'Sync to Main DB'}
+                </button>
+              </div>
+
+              {pendingOrders.length === 0 ? (
+                <div className="text-center py-12 text-slate-400 italic bg-slate-50 rounded-xl border border-dashed border-slate-200">No pending purchases to sync.</div>
+              ) : (
+                <div className="overflow-x-auto custom-scrollbar">
+                  <table className="w-full text-sm text-left">
+                    <thead className="bg-slate-50 text-slate-500 font-semibold border-b border-slate-100">
+                      <tr>
+                        <th className="px-4 py-3 whitespace-nowrap">Date</th>
+                        <th className="px-4 py-3 whitespace-nowrap">Customer</th>
+                        <th className="px-4 py-3 text-right whitespace-nowrap">Qty (g)</th>
+                        <th className="px-4 py-3 text-right whitespace-nowrap">Rate</th>
+                        <th className="px-4 py-3 text-right whitespace-nowrap">Total</th>
+                        <th className="px-4 py-3 text-center whitespace-nowrap">Action</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-50">
+                      {pendingOrders.map(order => (
+                        <tr key={order.id} className="hover:bg-slate-50/50">
+                          <td className="px-4 py-3 font-mono text-xs text-slate-500">{order.date}</td>
+                          <td className="px-4 py-3 font-medium text-slate-700">{order.partyName}</td>
+                          <td className="px-4 py-3 text-right font-mono font-medium">{order.quantityGrams.toFixed(3)}</td>
+                          <td className="px-4 py-3 text-right font-mono text-slate-500">{formatCurrency(order.ratePerGram)}</td>
+                          <td className="px-4 py-3 text-right font-mono font-bold text-slate-900">{formatCurrency(order.totalAmount)}</td>
+                          <td className="px-4 py-3 text-center">
+                            <button onClick={() => handleDelete(order.id)} className="text-red-400 hover:text-red-600 transition-colors p-1.5 rounded-lg hover:bg-red-50">
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Right Column: Customer Directory & Details */}
+          <div className="lg:col-span-5 space-y-6">
+            <div className="bg-white rounded-2xl p-6 shadow-sm border border-slate-200 h-full flex flex-col">
+              <div className="flex items-center justify-between mb-4">
+                <h2 className="text-lg font-bold text-slate-800">Customer Directory</h2>
+                <div className="flex items-center gap-1">
+                  <button onClick={exportCustomerDirectoryCSV} className="p-1.5 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors" title="Export CSV">
+                    <Download className="w-4 h-4" />
+                  </button>
+                  <button onClick={exportCustomerDirectoryPDF} className="p-1.5 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors" title="Export PDF">
+                    <FileText className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+              
+              <div className="mb-4">
+                <select 
+                  className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none transition-all font-medium text-slate-700"
+                  value={selectedCustomer || ''}
+                  onChange={(e) => setSelectedCustomer(e.target.value || null)}
+                >
+                  <option value="">-- Select a Customer --</option>
+                  {uniqueCustomers.map(c => (
+                    <option key={c} value={c}>{c}</option>
+                  ))}
+                </select>
+              </div>
+
+              {selectedCustomer && selectedCustomerData ? (
+                <div className="flex-1 flex flex-col animate-fade-in">
+                  <div className="grid grid-cols-2 gap-4 mb-6">
+                    <div className="bg-slate-50 p-4 rounded-xl border border-slate-100">
+                      <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">Total Volume</p>
+                      <p className="text-xl font-mono font-bold text-slate-800">{formatGrams(selectedCustomerData.totalGrams)}</p>
+                    </div>
+                    <div className="bg-slate-50 p-4 rounded-xl border border-slate-100">
+                      <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">Total Spend</p>
+                      <p className="text-xl font-mono font-bold text-blue-600">{formatCurrency(selectedCustomerData.totalSpend)}</p>
+                    </div>
+                  </div>
+
+                  <h3 className="text-sm font-bold text-slate-700 mb-3 flex items-center gap-2">
+                    Transaction History <span className="bg-slate-100 text-slate-500 px-2 py-0.5 rounded-full text-xs">{selectedCustomerData.txs.length}</span>
+                  </h3>
+                  
+                  <div className="flex-1 overflow-y-auto custom-scrollbar pr-2 space-y-3 max-h-[400px]">
+                    {selectedCustomerData.txs.map(tx => {
+                      const isPending = pendingOrders.some(p => p.id === tx.id);
+                      return (
+                        <div key={tx.id} className={`p-3 rounded-xl border ${isPending ? 'bg-blue-50/50 border-blue-100' : 'bg-white border-slate-100'} flex justify-between items-center`}>
+                          <div>
+                            <p className="text-xs font-mono text-slate-500 mb-1">{tx.date}</p>
+                            <p className="font-bold text-slate-800 text-sm">{formatGrams(tx.quantityGrams)} <span className="text-slate-400 font-normal text-xs">@ {formatCurrency(tx.ratePerGram)}/g</span></p>
+                          </div>
+                          <div className="text-right">
+                            <p className="font-mono font-bold text-slate-900">{formatCurrency(tx.taxableAmount)}</p>
+                            {isPending && <span className="text-[9px] font-bold text-blue-500 uppercase tracking-wider bg-blue-100 px-1.5 py-0.5 rounded">Pending</span>}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              ) : (
+                <div className="flex-1 flex flex-col items-center justify-center text-center py-12 text-slate-400">
+                  <Users className="w-12 h-12 mb-3 text-slate-200" />
+                  <p>Select a customer to view their detailed purchase history and statistics.</p>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+
+        {/* All Transactions History */}
+        <div className="bg-white rounded-3xl p-6 shadow-sm border border-slate-200">
+          <div className="flex flex-col md:flex-row items-start md:items-center justify-between mb-6 gap-4">
+            <h2 className="text-lg font-bold text-slate-800 flex items-center gap-2">
+              <FileText className="w-5 h-5 text-blue-500" /> All Customer Transactions
+            </h2>
+            <div className="flex items-center gap-4">
+              <div className="flex items-center gap-1">
+                <button onClick={exportAllTransactionsCSV} className="p-1.5 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors" title="Export CSV">
+                  <Download className="w-4 h-4" />
+                </button>
+                <button onClick={exportAllTransactionsPDF} className="p-1.5 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors" title="Export PDF">
+                  <FileText className="w-4 h-4" />
+                </button>
+              </div>
+              <div className="text-sm font-medium text-slate-500 bg-slate-50 px-3 py-1 rounded-lg border border-slate-100">
+                Total Records: {filteredTransactions.length}
+              </div>
+            </div>
+          </div>
+
+          {/* Filters */}
+          <div className="mb-6 bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
+            <div className="flex items-center gap-2 mb-4">
+              <Filter className="w-4 h-4 text-slate-400" />
+              <h3 className="text-sm font-bold text-slate-700">Filter Transactions</h3>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+              <div className="relative group">
+                <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 group-focus-within:text-blue-500 transition-colors" />
+                <input 
+                  type="text" 
+                  placeholder="Search name, qty, rate..." 
+                  value={searchQuery}
+                  onChange={e => setSearchQuery(e.target.value)}
+                  className="w-full pl-9 pr-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none transition-all text-sm font-medium text-slate-700 shadow-sm"
+                />
+              </div>
+              <div className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 focus-within:bg-white focus-within:ring-2 focus-within:ring-blue-500/20 focus-within:border-blue-500 transition-all shadow-sm">
+                <CustomDatePicker 
+                  value={filterDate}
+                  onChange={v => { setFilterDate(v); setFilterMonth(''); setFilterYear(''); }}
+                  placeholder="Filter by Date"
+                  className="w-full text-sm"
+                />
+              </div>
+              <div className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 focus-within:bg-white focus-within:ring-2 focus-within:ring-blue-500/20 focus-within:border-blue-500 transition-all shadow-sm">
+                <CustomMonthPicker 
+                  value={filterMonth}
+                  onChange={v => { setFilterMonth(v); setFilterDate(''); setFilterYear(''); }}
+                  placeholder="Filter by Month"
+                  className="w-full text-sm"
+                />
+              </div>
+              <div className="relative group">
+                <CalendarDays className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 group-focus-within:text-blue-500 transition-colors" />
+                <select 
+                  value={filterYear}
+                  onChange={e => { setFilterYear(e.target.value); setFilterDate(''); setFilterMonth(''); }}
+                  className="w-full pl-9 pr-9 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none transition-all text-sm font-medium text-slate-700 cursor-pointer shadow-sm appearance-none"
+                  title="Filter by Year"
+                >
+                  <option value="">All Years</option>
+                  {Array.from({length: 10}, (_, i) => new Date().getFullYear() - i).map(y => (
+                    <option key={y} value={y.toString()}>{y}</option>
+                  ))}
+                </select>
+                <ChevronDown className="w-4 h-4 absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
+              </div>
+            </div>
+          </div>
+
+          <div className="overflow-x-auto custom-scrollbar max-h-[500px]">
+            <table className="w-full text-sm text-left">
+              <thead className="bg-slate-50 text-slate-500 font-semibold border-b border-slate-100 sticky top-0 z-10 shadow-sm">
+                <tr>
+                  <th className="px-4 py-3 whitespace-nowrap">Date</th>
+                  <th className="px-4 py-3 whitespace-nowrap">Customer</th>
+                  <th className="px-4 py-3 text-right whitespace-nowrap">Qty (g)</th>
+                  <th className="px-4 py-3 text-right whitespace-nowrap">Rate</th>
+                  <th className="px-4 py-3 text-right whitespace-nowrap">Total</th>
+                  <th className="px-4 py-3 text-center whitespace-nowrap">Status</th>
+                  <th className="px-4 py-3 text-right whitespace-nowrap">Actions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-50">
+                {filteredTransactions.map(tx => {
+                    const isPending = pendingOrders.some(p => p.id === tx.id);
+                    return (
+                      <tr key={tx.id} className="hover:bg-slate-50/50 transition-colors">
+                        <td className="px-4 py-3 font-mono text-xs text-slate-500">{tx.date}</td>
+                        <td className="px-4 py-3 font-medium text-slate-700">{tx.partyName}</td>
+                        <td className="px-4 py-3 text-right font-mono font-medium">{tx.quantityGrams.toFixed(3)}</td>
+                        <td className="px-4 py-3 text-right font-mono text-slate-500">{formatCurrency(tx.ratePerGram)}</td>
+                        <td className="px-4 py-3 text-right font-mono font-bold text-slate-900">{formatCurrency(tx.taxableAmount)}</td>
+                        <td className="px-4 py-3 text-center">
+                          {isPending ? (
+                            <span className="inline-flex items-center px-2 py-1 rounded-md text-[10px] font-bold bg-blue-50 text-blue-600 uppercase tracking-wider border border-blue-100">
+                              Pending
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center px-2 py-1 rounded-md text-[10px] font-bold bg-emerald-50 text-emerald-600 uppercase tracking-wider border border-emerald-100">
+                              Synced
+                            </span>
+                          )}
+                        </td>
+                        <td className="px-4 py-3 text-right">
+                          <button
+                            onClick={() => initiateDelete(tx.id)}
+                            className="p-1.5 text-slate-400 hover:text-red-500 hover:bg-red-50 rounded-lg transition-colors"
+                            title="Delete Transaction"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                {filteredTransactions.length === 0 && (
+                  <tr>
+                    <td colSpan={7} className="px-4 py-12 text-center text-slate-400 italic bg-slate-50/50">
+                      No transactions found matching your filters.
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      {/* Delete Modal */}
+      {showDeleteModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm animate-in fade-in duration-200">
+          <div className="bg-white rounded-3xl shadow-xl w-full max-w-md overflow-hidden animate-in zoom-in-95 duration-200">
+            <div className="p-6 border-b border-slate-100 bg-red-50/50">
+              <div className="flex items-center gap-3 text-red-600 mb-2">
+                <Trash2 className="w-6 h-6" />
+                <h3 className="text-xl font-bold">Delete Transaction</h3>
+              </div>
+              <p className="text-sm text-slate-600 font-medium">
+                This action cannot be undone. Please enter the admin password to confirm deletion.
+              </p>
+            </div>
+            <div className="p-6">
+              <div className="space-y-4">
+                <div>
+                  <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">Admin Password</label>
+                  <input
+                    type="password"
+                    value={deletePassword}
+                    onChange={(e) => setDeletePassword(e.target.value)}
+                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 text-slate-900 focus:bg-white focus:ring-2 focus:ring-red-500/20 focus:border-red-500 outline-none transition-all font-mono"
+                    placeholder="Enter password"
+                    autoFocus
+                  />
+                  {deleteError && (
+                    <p className="text-red-500 text-xs font-bold mt-2">{deleteError}</p>
+                  )}
+                </div>
+              </div>
+              <div className="flex gap-3 mt-8">
+                <button
+                  onClick={() => {
+                    setShowDeleteModal(false);
+                    setDeletePassword('');
+                    setDeleteId(null);
+                    setDeleteError('');
+                  }}
+                  className="flex-1 px-4 py-3 text-sm font-bold text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-xl transition-colors"
+                >
+                  Cancel
+                </button>
+                <button
+                  onClick={confirmDelete}
+                  className="flex-1 px-4 py-3 text-sm font-bold text-white bg-red-500 hover:bg-red-600 rounded-xl transition-colors shadow-lg shadow-red-500/20"
+                >
+                  Confirm Delete
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
+
+export default CustomerFeature;
